@@ -28,18 +28,21 @@
         const rows = result.series.filter((row) => row.day === day);
         const svg = document.querySelector("#forecast-chart");
         svg.replaceChildren();
-        const pad = {left: 64, right: 20, top: 28, bottom: 44};
-        const width = 960 - pad.left - pad.right;
-        const height = 480 - pad.top - pad.bottom;
+        const W = svg.clientWidth || 960, H = svg.clientHeight || 480;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const pad = {left: 84, right: 24, top: 14, bottom: 40};
+        const width = W - pad.left - pad.right;
+        const height = H - pad.top - pad.bottom;
         const values = rows.flatMap((row) => [row.demand, row.operator_forecast, row.prediction, row.lower, row.upper]);
         const min = Math.min(...values) * .98;
         const max = Math.max(...values) * 1.02;
         const x = (index) => pad.left + (index / Math.max(rows.length - 1, 1)) * width;
         const y = (value) => pad.top + (1 - (value - min) / (max - min || 1)) * height;
-        [0, .25, .5, .75, 1].forEach((ratio) => { const line = svgNode("line", {x1: pad.left, x2: pad.left + width, y1: pad.top + ratio * height, y2: pad.top + ratio * height, class: "grid"}); svg.append(line); const label = svgNode("text", {x: 8, y: pad.top + ratio * height + 4}); label.textContent = `${Math.round(max - ratio * (max - min))} MW`; svg.append(label); });
-        const drawLine = (key, className) => svg.append(svgNode("path", {d: linePath(rows.map((row) => row[key]), x, y), fill: "none", "stroke-width": className === "model" ? 2.4 : 1.5, class: className}));
-        drawLine("lower", "band-line"); drawLine("upper", "band-line"); drawLine("operator_forecast", "operator"); drawLine("prediction", "model"); drawLine("demand", "actual");
-        [0, 6, 12, 18, 23].forEach((hour) => { const label = svgNode("text", {x: x(hour) - 12, y: 470}); label.textContent = `${String(hour).padStart(2, "0")}:00`; svg.append(label); });
+        [0, .25, .5, .75, 1].forEach((ratio) => { const line = svgNode("line", {x1: pad.left, x2: pad.left + width, y1: pad.top + ratio * height, y2: pad.top + ratio * height, class: "grid"}); svg.append(line); const label = svgNode("text", {x: 0, y: pad.top + ratio * height + 5}); label.textContent = `${Math.round(max - ratio * (max - min)).toLocaleString("en")} MW`; svg.append(label); });
+        const drawLine = (key, className) => svg.append(svgNode("path", {d: linePath(rows.map((row) => row[key]), x, y), fill: "none", class: className}));
+        const edge = (key) => rows.map((row, index) => `${x(index)},${y(row[key])}`);
+        svg.append(svgNode("polygon", {points: [...edge("upper"), ...edge("lower").reverse()].join(" "), class: "range"})); drawLine("operator_forecast", "operator"); drawLine("demand", "actual"); drawLine("prediction", "model");
+        [0, 6, 12, 18, 23].forEach((hour) => { const label = svgNode("text", {x: x(hour) - 18, y: H - 8}); label.textContent = `${String(hour).padStart(2, "0")}:00`; svg.append(label); });
         const daily = result.daily.find((row) => row.day === day);
         document.querySelector("#chart-status").textContent = `${result.authority} on ${formatDay(day)}: our forecast was off by ${money(daily.model_mape)}, the operator's by ${money(daily.operator_mape)}${daily.event ? ` (${daily.event})` : ""}.`;
         document.querySelector("#metric-authority").textContent = result.authority;
@@ -47,6 +50,7 @@
         document.querySelector("#metric-body").replaceChildren(...metrics.map(([label, value]) => { const row = document.createElement("tr"); row.innerHTML = `<td>${label}</td><td>${value}</td>`; return row; }));
       };
       authoritySelect.addEventListener("change", setDays); daySelect.addEventListener("change", () => draw(selected(), daySelect.value)); setDays();
+      window.addEventListener("resize", () => draw(selected(), daySelect.value));
     })
     .catch((error) => { document.querySelector("#headline-note").textContent = `The saved results could not load: ${error.message}`; });
 })();
