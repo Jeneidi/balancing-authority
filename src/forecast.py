@@ -1,4 +1,4 @@
-"""Leakage-safe day-ahead demand forecasting and evaluation."""
+"""Backtest hourly demand forecasts against EIA-930 records."""
 
 from __future__ import annotations
 
@@ -32,20 +32,24 @@ FEATURES = [
     "is_weekend",
     "day_sin",
     "day_cos",
-    "demand_lag_24",
+    "demand_lag_48",
     "demand_lag_168",
     "temperature_forecast_c",
 ]
 TRAIN_END = pd.Timestamp("2025-07-01", tz="UTC")
 VALIDATION_END = pd.Timestamp("2026-01-01", tz="UTC")
 TEST_END = pd.Timestamp("2026-07-01", tz="UTC")
+# Leave a full day for reporting before the first 24-hour forecast in each split.
+GAP = pd.Timedelta(days=2)
 
 
 def mape(actual: Iterable[float], predicted: Iterable[float]) -> float:
     actual_values = np.asarray(list(actual), dtype=float)
     predicted_values = np.asarray(list(predicted), dtype=float)
-    denominator = np.maximum(np.abs(actual_values), 1.0)
-    return float(np.mean(np.abs(actual_values - predicted_values) / denominator) * 100)
+    if (not actual_values.size or actual_values.shape != predicted_values.shape
+            or not np.isfinite([actual_values, predicted_values]).all() or (actual_values <= 0).any()):
+        raise ValueError("MAPE requires paired finite values and positive demand")
+    return float(np.mean(np.abs(actual_values - predicted_values) / actual_values) * 100)
 
 
 def bootstrap_ci(values: Iterable[float], seed: int = 7, draws: int = 1000) -> tuple[float, float]:
@@ -66,7 +70,6 @@ def load_eia(raw_dir: Path) -> pd.DataFrame:
         adjusted_demand = pd.to_numeric(frame["Demand (MW) (Adjusted)"], errors="coerce")
         frame["demand"] = adjusted_demand.fillna(raw_demand)
         frame["operator_forecast"] = pd.to_numeric(frame["Demand Forecast (MW)"], errors="coerce")
-        frame = frame.dropna(subset=["timestamp", "demand", "operator_forecast"])
         frames.append(frame[["Balancing Authority", "timestamp", "local_timestamp", "demand", "operator_forecast"]])
     if not frames:
         raise FileNotFoundError(f"No EIA files found in {raw_dir}")
@@ -92,12 +95,11 @@ def add_features(frame: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFrame:
     result["is_weekend"] = (result["day_of_week"] >= 5).astype(int)
     result["day_sin"] = np.sin(2 * np.pi * result["day_of_week"] / 7)
     result["day_cos"] = np.cos(2 * np.pi * result["day_of_week"] / 7)
-    result["demand_lag_24"] = result["demand"].shift(24)
-    result["demand_lag_168"] = result["demand"].shift(168)
+    demand = result.set_index("timestamp")["demand"]
+    for hours in (48, 168):
+        result[f"demand_lag_{hours}"] = (result.timestamp - pd.Timedelta(hours=hours)).map(demand)
     result = result.merge(weather, on="timestamp", how="left")
-    result["issue_timestamp"] = result["timestamp"] - pd.Timedelta(days=1)
-    result["weather_issue_timestamp"] = result["issue_timestamp"]
-    return result.dropna(subset=FEATURES).reset_index(drop=True)
+    return result.dropna(subset=FEATURES + ["demand"]).reset_index(drop=True)
 
 
 def holiday_name(day: pd.Timestamp) -> str:
@@ -110,9 +112,15 @@ def holiday_name(day: pd.Timestamp) -> str:
 
 
 def train_and_evaluate(frame: pd.DataFrame, authority: str) -> dict:
-    train = frame[frame.timestamp < TRAIN_END]
-    validation = frame[(frame.timestamp >= TRAIN_END) & (frame.timestamp < VALIDATION_END)]
+    train = frame[frame.timestamp < TRAIN_END - GAP]
+    validation = frame[(frame.timestamp >= TRAIN_END) & (frame.timestamp < VALIDATION_END - GAP)]
     test = frame[(frame.timestamp >= VALIDATION_END) & (frame.timestamp < TEST_END)].copy()
+    # A missing operator forecast must not remove demand history or count as a win.
+    paired = test.operator_forecast.gt(0) & np.isfinite(test.operator_forecast)
+    excluded = test.loc[~paired, ["timestamp", "operator_forecast"]]
+    test = test.loc[paired].copy()
+    if train.empty or validation.empty or test.empty:
+        raise ValueError(f"{authority}: empty training, validation or paired test set")
     model = LGBMRegressor(
         objective="regression_l2",
         n_estimators=500,
@@ -156,15 +164,16 @@ def train_and_evaluate(frame: pd.DataFrame, authority: str) -> dict:
         })
     days = pd.DataFrame(day_rows)
     heat_threshold = float(days["max_temperature_c"].quantile(0.95))
-    days["event"] = np.where(days["holiday"].astype(bool), days["holiday"], np.where(days["max_temperature_c"] >= heat_threshold, "Heat wave", ""))
+    days["event"] = np.where(days["holiday"].astype(bool), days["holiday"], np.where(days["max_temperature_c"] >= heat_threshold, "High forecast temperature", ""))
     ci_low, ci_high = bootstrap_ci(days["model_mape"])
-    test_rows = test[["timestamp", "day", "demand", "operator_forecast", "prediction", "lower", "upper"]].copy()
+    test_rows = test[["timestamp", "day", "demand", "operator_forecast", "last_week", "prediction", "lower", "upper"]].copy()
     test_rows["timestamp"] = test_rows["timestamp"].dt.strftime("%Y-%m-%dT%H:%M:%SZ")
     worst = days.sort_values("model_mape", ascending=False).head(5).to_dict("records")
     return {
         "authority": authority,
         "display_name": AUTHORITIES[authority]["name"],
         "rows": int(len(test)),
+        "excluded_operator_hours": json.loads(excluded.to_json(orient="records", date_format="iso")),
         "days": int(len(days)),
         "best_iteration": int(model.best_iteration_),
         "model_mape": mape(test["demand"], test["prediction"]),
@@ -187,12 +196,17 @@ def build_results(raw_dir: Path, output_path: Path) -> dict:
     results = []
     for authority in AUTHORITIES:
         rows = eia[eia["Balancing Authority"] == authority].copy()
+        required = pd.date_range(pd.Timestamp("2024-01-02", tz="UTC"), TEST_END, freq="h", inclusive="left")
+        if not required.isin(rows.timestamp).all():
+            raise ValueError(f"{authority}: incomplete EIA history")
         enriched = add_features(rows, load_weather(raw_dir, authority))
+        if not required[required >= VALIDATION_END].isin(enriched.timestamp).all():
+            raise ValueError(f"{authority}: incomplete test demand, lags or weather")
         results.append(train_and_evaluate(enriched, authority))
     payload = {
         "generated_at": pd.Timestamp.now(tz="UTC").isoformat(),
-        "train_period": "2024-01-01 to 2025-06-30",
-        "validation_period": "2025-07-01 to 2025-12-31",
+        "train_period": "2024-01-01 to 2025-06-28",
+        "validation_period": "2025-07-01 to 2025-12-29",
         "test_period": "2026-01-01 to 2026-06-30",
         "authorities": results,
         "sources": {
@@ -201,5 +215,7 @@ def build_results(raw_dir: Path, output_path: Path) -> dict:
         },
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    temporary = output_path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(payload, indent=2, allow_nan=False), encoding="utf-8")
+    temporary.replace(output_path)
     return payload

@@ -9,7 +9,6 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
-RAW.mkdir(parents=True, exist_ok=True)
 
 EIA_FILES = {
     "2024_Jan_Jun": "https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_BALANCE_2024_Jan_Jun.csv",
@@ -31,13 +30,18 @@ def download(url: str, target: Path) -> None:
         return
     with requests.get(url, timeout=120, stream=True) as response:
         response.raise_for_status()
-        with target.open("wb") as handle:
-            for chunk in response.iter_content(chunk_size=1024 * 1024):
-                if chunk:
+        temporary = target.with_suffix(target.suffix + ".part")
+        try:
+            with temporary.open("wb") as handle:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
                     handle.write(chunk)
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def main() -> None:
+    RAW.mkdir(parents=True, exist_ok=True)
     manifest = {"eia": {}, "weather": {}}
     for name, url in EIA_FILES.items():
         target = RAW / f"EIA930_BALANCE_{name}.csv"
@@ -52,10 +56,7 @@ def main() -> None:
             "&hourly=temperature_2m_previous_day1&timezone=UTC"
         )
         target = RAW / f"weather_{authority}.json"
-        if not target.exists() or target.stat().st_size < 1000:
-            response = requests.get(query, timeout=120)
-            response.raise_for_status()
-            target.write_text(response.text, encoding="utf-8")
+        download(query, target)
         manifest["weather"][authority] = {"url": query, "bytes": target.stat().st_size}
 
     (RAW / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")

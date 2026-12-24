@@ -5,7 +5,10 @@
   const svgNode = (name, attrs = {}) => { const node = document.createElementNS("http://www.w3.org/2000/svg", name); Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value)); return node; };
 
   fetch("data/results.json")
-    .then((response) => response.json())
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
     .then((payload) => {
       const authoritySelect = document.querySelector("#authority-select");
       const daySelect = document.querySelector("#day-select");
@@ -16,7 +19,7 @@
       document.querySelector("#headline-operator").textContent = money(average("operator_mape"));
       document.querySelector("#headline-win").textContent = money(average("win_rate"));
       document.querySelector("#headline-coverage").textContent = money(average("coverage_90"));
-      document.querySelector("#headline-note").textContent = `Averages across the ${results.length} grid operators. Each forecast also comes with a range that should catch the real value 90% of the time.`;
+      document.querySelector("#headline-note").textContent = `Averages across the ${results.length} grid operators. The shaded area shows our low and high estimates. We aimed to include actual use 90% of the time.`;
 
       const selected = () => results.find((result) => result.authority === authoritySelect.value);
       const setDays = () => {
@@ -36,17 +39,27 @@
         const values = rows.flatMap((row) => [row.demand, row.operator_forecast, row.prediction, row.lower, row.upper]);
         const min = Math.min(...values) * .98;
         const max = Math.max(...values) * 1.02;
-        const x = (index) => pad.left + (index / Math.max(rows.length - 1, 1)) * width;
+        const x = (hour) => pad.left + (hour / 23) * width;
         const y = (value) => pad.top + (1 - (value - min) / (max - min || 1)) * height;
         [0, .25, .5, .75, 1].forEach((ratio) => { const line = svgNode("line", {x1: pad.left, x2: pad.left + width, y1: pad.top + ratio * height, y2: pad.top + ratio * height, class: "grid"}); svg.append(line); const label = svgNode("text", {x: 0, y: pad.top + ratio * height + 5}); label.textContent = `${Math.round(max - ratio * (max - min)).toLocaleString("en")} MW`; svg.append(label); });
-        const drawLine = (key, className) => svg.append(svgNode("path", {d: linePath(rows.map((row) => row[key]), x, y), fill: "none", class: className}));
-        const edge = (key) => rows.map((row, index) => `${x(index)},${y(row[key])}`);
-        svg.append(svgNode("polygon", {points: [...edge("upper"), ...edge("lower").reverse()].join(" "), class: "range"})); drawLine("operator_forecast", "operator"); drawLine("demand", "actual"); drawLine("prediction", "model");
+        const hour = (row) => new Date(row.timestamp).getUTCHours();
+        const segments = [];
+        rows.forEach((row, i) => {
+          if (!i || hour(row) !== hour(rows[i - 1]) + 1) segments.push([]);
+          segments.at(-1).push(row);
+        });
+        segments.forEach((segment) => {
+          const position = (i) => x(hour(segment[i]));
+          const drawLine = (key, className) => svg.append(svgNode("path", {d: linePath(segment.map((row) => row[key]), position, y), fill: "none", class: className}));
+          const edge = (key) => segment.map((row, i) => `${position(i)},${y(row[key])}`);
+          svg.append(svgNode("polygon", {points: [...edge("upper"), ...edge("lower").reverse()].join(" "), class: "range"}));
+          drawLine("operator_forecast", "operator"); drawLine("demand", "actual"); drawLine("prediction", "model");
+        });
         [0, 6, 12, 18, 23].forEach((hour) => { const label = svgNode("text", {x: x(hour) - 18, y: H - 8}); label.textContent = `${String(hour).padStart(2, "0")}:00`; svg.append(label); });
         const daily = result.daily.find((row) => row.day === day);
-        document.querySelector("#chart-status").textContent = `${result.authority} on ${formatDay(day)}: our forecast was off by ${money(daily.model_mape)}, the operator's by ${money(daily.operator_mape)}${daily.event ? ` (${daily.event})` : ""}.`;
+        document.querySelector("#chart-status").textContent = `${result.authority} on ${formatDay(day)} (${rows.length} hours compared, UTC). Our forecast was off by ${money(daily.model_mape)}, the operator's by ${money(daily.operator_mape)}${daily.event ? ` (${daily.event})` : ""}.`;
         document.querySelector("#metric-authority").textContent = result.authority;
-        const metrics = [["Our average error", money(result.model_mape)], ["Operator's own forecast error", money(result.operator_mape)], ["Simple method error (same hour last week)", money(result.last_week_mape)], ["Our error, give or take (likely range)", `${money(result.model_ci_low)} to ${money(result.model_ci_high)}`], ["Days we beat the operator", money(result.win_rate)], ["Hours where the real value fell inside our predicted range (goal: 90%)", money(result.coverage_90)]];
+        const metrics = [["Our average error", money(result.model_mape)], ["Operator's own forecast error", money(result.operator_mape)], ["Error from using last week’s reading (168 hours earlier)", money(result.last_week_mape)], ["Estimated range for our average daily error (95% confidence)", `${money(result.model_ci_low)} to ${money(result.model_ci_high)}`], ["Days we beat the operator", money(result.win_rate)], ["Hours when actual use fell inside our forecast range (90% goal)", money(result.coverage_90)]];
         document.querySelector("#metric-body").replaceChildren(...metrics.map(([label, value]) => { const row = document.createElement("tr"); row.innerHTML = `<td>${label}</td><td>${value}</td>`; return row; }));
       };
       authoritySelect.addEventListener("change", setDays); daySelect.addEventListener("change", () => draw(selected(), daySelect.value)); setDays();
