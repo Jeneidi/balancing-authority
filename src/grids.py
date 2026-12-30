@@ -43,8 +43,8 @@ GRIDS = {
 # Three operators publish a number that cannot be compared with real demand as a day-ahead forecast.
 # Decided on development data. They get a forecast here too, but never count in the headline.
 NOT_A_FORECAST = {
-    "SWPP": "The published number sat about 11% away from reported demand all year, so it measures something else.",
-    "CISO": "The published number sat about 9% away from reported demand, so it measures something else.",
+    "SWPP": "The published number sat about 11% away from reported demand all year, so it does not look like a comparable day-ahead forecast.",
+    "CISO": "The published number sat about 9% away from reported demand, so it does not look like a comparable day-ahead forecast.",
     "SOCO": "The published number follows real demand to within 0.3% after removing a fixed offset. "
             "No forecast made a day earlier is that good, so it was probably filled in afterwards.",
 }

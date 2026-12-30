@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Electricity demand forecasts | US power grids</title>
-  <meta name="description" content="Next-day electricity demand for US power grids. Average error 1.74%, against 2.59% for the grid operators' own forecasts, July to December 2026.">
+  <meta name="description" content="Next-day electricity demand for US power grids. Average error 1.74%, against 2.59% for the grid operators' own forecasts and 1.99% with their usual error removed, July to December 2026.">
   <meta name="theme-color" content="#C8F03C">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%23C8F03C'/%3E%3Cg transform='translate(4 4) scale(.667)' fill='none' stroke='%23111' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z'/%3E%3C/g%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
     .card table { margin-top: 1.5rem; }
     .tech { margin-top: clamp(2rem, 4vw, 3rem); }
     @media (max-width: 639px) { .versus { font-size: 0.9375rem; } .versus :is(th, td) { padding-right: 0.6rem; } .versus b { font-size: 1.375rem; } .measures td + td, .measures th + th { width: auto; } }
-    @media (max-width: 379px) { .versus { font-size: 0.8125rem; } .versus :is(th, td) { padding-right: 0.35rem; } .versus b { font-size: 1.125rem; } }
+    @media (max-width: 379px) { .versus { font-size: 0.8125rem; } .versus :is(th, td) { padding-right: 0.3rem; } .versus b { font-size: 1.0625rem; } }
   </style>
 </head>
 <body>
@@ -57,7 +57,7 @@
     <section class="hero wrap" id="top" aria-labelledby="title">
       <div class="hero-text">
       <h1 id="title" class="display"><span class="line"><span>Power needs</span></span><span class="line"><span>24 hours ahead</span></span></h1>
-      <p class="lead hero-sub">We take a grid operator's own forecast for tomorrow and correct it. On eight US grids from July to December 2026, our average error was 1.74%. The operators' was 2.59%. That is a third less error.</p>
+      <p class="lead hero-sub">We take a grid operator's own forecast for tomorrow and correct it. On eight US grids from July to December 2026, our average error was 1.74%. The operators' was 2.59%, or 1.99% with their usual error removed.</p>
       <div class="hero-actions"><a class="btn btn-primary" href="#try">Try the demo</a><a class="btn btn-ghost" href="#how">See how it works</a></div>
       </div>
 <svg class="hero-scene scene" viewBox="0 -24 800 664" aria-hidden="true">
@@ -347,19 +347,19 @@
       <div class="split flip">
         <div><p class="names-label">Eight grids in the headline, including</p>
         <ul class="names"><li>PJM, the largest US grid</li><li>Texas (ERCOT)</li><li>New York</li></ul></div>
-        <div><h3 class="h3">What do we know at 10 in the morning?</h3><p class="prose">Every forecast is made at 10:00 local time the day before. It may use power readings up to 08:00 and weather forecasts that were already published. An automated test changes all power readings after that time and checks that our inputs stay the same.</p><p class="prose">We forecast eleven grids. Three do not count in the headline, because the number their operator publishes is not a real day-ahead forecast of the same demand.</p></div>
+        <div><h3 class="h3">What do we know at 10 in the morning?</h3><p class="prose">Our own inputs stop at 10:00 local time the day before: power readings up to 08:00 and weather forecasts that were already published. An automated test changes all power readings after that time and checks that our inputs stay the same. Our main forecast also needs the operator's, so it can only be made once that exists.</p><p class="prose">We forecast eleven grids. Three do not count in the headline, because the number their operator publishes does not look like a comparable day-ahead forecast.</p></div>
       </div>
     </section>
 
-    <section class="section band center" id="results" aria-labelledby="results-title"><div class="wrap"><h2 id="results-title" class="h2">July to December 2026</h2><p class="lead">How far off each hourly forecast was, on average. Lower is better. Every grid counts the same. We fixed the method before opening these months.</p><div class="stats"><div class="stat"><b>1.74%</b><span>Our error, correcting the operator's forecast</span></div><div class="stat"><b>2.59%</b><span>Error of the operators' published forecasts</span></div><div class="stat"><b>2.44%</b><span>Our error without seeing the operator's forecast</span></div><div class="stat"><b>90.2%</b><span>Hours when power use fell between our low and high estimates (goal: 90%)</span></div></div><p class="results-note">Simple rivals do well too. Removing an operator's usual error at each hour gets to 1.99%. One plain regression with our inputs gets to 1.82%. The first version of this project scored 4.65% on the same hours.</p><table class="versus"><thead><tr><th>Grid</th><th>Ours</th><th>Ours, without the operator's</th><th>Operator's</th></tr></thead><tbody>
-<tr><td>PJM Interconnection</td><td><b>1.53%</b></td><td>1.83%</td><td>3.51%</td></tr>
-<tr><td>Midcontinent ISO</td><td><b>1.12%</b></td><td>1.53%</td><td>2.32%</td></tr>
-<tr><td>ERCOT, Texas</td><td><b>1.28%</b></td><td>1.69%</td><td>1.36%</td></tr>
-<tr><td>Tennessee Valley Authority</td><td><b>1.91%</b></td><td>2.31%</td><td>2.30%</td></tr>
-<tr><td>New York ISO</td><td><b>1.71%</b></td><td>2.60%</td><td>2.51%</td></tr>
-<tr><td>Florida Power &amp; Light</td><td><b>2.39%</b></td><td>3.33%</td><td>3.06%</td></tr>
-<tr><td>ISO New England</td><td><b>1.66%</b></td><td>3.47%</td><td>3.08%</td></tr>
-<tr><td>Duke Energy Carolinas</td><td><b>2.36%</b></td><td>2.76%</td><td>2.60%</td></tr></tbody></table><p class="results-note">Not in the averages: Southwest Power Pool, California ISO and Southern Company. You can still explore them below.</p></div></section>
+    <section class="section band center" id="results" aria-labelledby="results-title"><div class="wrap"><h2 id="results-title" class="h2">July to December 2026</h2><p class="lead">How far off each hourly forecast was, on average. Lower is better. Every grid counts the same. We fixed the method before opening these months.</p><div class="stats"><div class="stat"><b>1.74%</b><span>Our error, correcting the operator's forecast</span></div><div class="stat"><b>1.99%</b><span>The operators' forecasts with their usual error removed, a one-line fix</span></div><div class="stat"><b>2.59%</b><span>The operators' forecasts as published</span></div><div class="stat"><b>2.44%</b><span>Our error without seeing the operator's forecast</span></div></div><p class="results-note">Simple rivals do well. The one-line fix gets most of the gain, and one plain regression with our inputs gets to 1.82%. The first version of this project scored 4.65% on the same hours.</p><table class="versus"><thead><tr><th>Grid</th><th>Ours</th><th>Ours alone</th><th>Usual error removed</th><th>Operator</th></tr></thead><tbody>
+<tr><td>PJM Interconnection</td><td><b>1.53%</b></td><td>1.83%</td><td>2.01%</td><td>3.51%</td></tr>
+<tr><td>Midcontinent ISO</td><td><b>1.12%</b></td><td>1.53%</td><td>1.30%</td><td>2.32%</td></tr>
+<tr><td>ERCOT, Texas</td><td><b>1.28%</b></td><td>1.69%</td><td>1.37%</td><td>1.36%</td></tr>
+<tr><td>Tennessee Valley Authority</td><td><b>1.91%</b></td><td>2.31%</td><td>2.26%</td><td>2.30%</td></tr>
+<tr><td>New York ISO</td><td><b>1.71%</b></td><td>2.60%</td><td>1.81%</td><td>2.51%</td></tr>
+<tr><td>Florida Power &amp; Light</td><td><b>2.39%</b></td><td>3.33%</td><td>2.55%</td><td>3.06%</td></tr>
+<tr><td>ISO New England</td><td><b>1.66%</b></td><td>3.47%</td><td>2.06%</td><td>3.08%</td></tr>
+<tr><td>Duke Energy Carolinas</td><td><b>2.36%</b></td><td>2.76%</td><td>2.59%</td><td>2.60%</td></tr></tbody></table><p class="results-note">"Ours alone" never sees the operator's forecast. It beats the operators on PJM and Midcontinent and loses to them on the other six grids. "Usual error removed" is the operator's forecast after the one-line fix. Power use fell between our low and high estimates in 90.2% of hours (goal: 90%).</p><p class="results-note">Not in the averages: Southwest Power Pool, California ISO and Southern Company. You can still explore them below.</p></div></section>
 
     <section class="section wrap" id="how" aria-labelledby="how-title"><div class="split"><div><p class="eyebrow">PUBLIC DATA</p><h2 id="how-title" class="h2">How it works</h2><p class="prose">We built and tested a separate forecast for each grid.</p></div><ol class="steps"><li><div><b>Collect the records</b><p>Get five years of hourly power readings from EIA. Get the weather forecasts that three weather models made for 55 cities.</p></div></li><li><div><b>Learn from past power use</b><p>Train three kinds of model for each grid, with and without the operator's forecast. Train them again every month.</p></div></li><li><div><b>Trust what worked lately</b><p>Give more weight to the models that were closest in recent days. If an operator's forecast goes wrong for a week, ours leans on it less.</p></div></li><li><div><b>Give an honest range</b><p>Use the last 60 days of errors to set a low and a high estimate that should hold nine hours in ten.</p></div></li></ol></div></section>
 
@@ -379,7 +379,7 @@
       </div>
       <div class="split">
         <div class="card"><h3 class="h3">Differences on the final test</h3><p class="prose">Percentage points of average error, with 95% ranges. We redrew 26 whole weeks 10,000 times, for all eight grids together.</p><table><thead><tr><th>Comparison</th><th>Difference</th></tr></thead><tbody><tr><td>Ours against the operators</td><td>-0.85 (-0.91 to -0.79)</td></tr><tr><td>Ours against the operators, usual error removed</td><td>-0.25 (-0.30 to -0.20)</td></tr><tr><td>Ours against one regression</td><td>-0.08 (-0.09 to -0.06)</td></tr><tr><td>Ours without the operator's forecast, against the operators</td><td>-0.15 (-0.29 to -0.02)</td></tr></tbody></table></div>
-        <div class="card"><h3 class="h3">What the test can't tell us</h3><p class="prose">This is a replay of saved data, not a live service. Our main forecast needs the operator's number at 10:00. The operator has it, but EIA posts it for the public only the next morning. We don't know the exact time each operator made its forecast. EIA keeps corrected records, so we can't see the first reports. Hours with no operator number, or one more than 50% off, are left out for everyone.</p></div>
+        <div class="card"><h3 class="h3">What the test can't tell us</h3><p class="prose">This is a replay of saved data, not a live service. We don't know what time each operator made its forecast. If it was after 10:00, our main forecast could not have been made at 10:00 either. EIA posts the operators' numbers for the public only the next morning. Part of their usual error may be a difference in what they count as demand. EIA keeps corrected records, so we can't see the first reports. Hours with no operator number, or one more than 50% off, are left out for everyone.</p></div>
       </div>
     </section>
   </main>

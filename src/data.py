@@ -1,10 +1,11 @@
-"""Load the raw files and build one table per grid where every input was known at 10:00 the day before.
+"""Load the raw files and build one table per grid with inputs that stop at 10:00 the day before.
 
 Rules for "known at issue time" (10:00 local time on the day before the target day):
 - Demand: hours that ended at 08:00 or earlier. EIA shows an hour about one hour after it ends.
 - Weather: only the forecast made 48 hours before each hour, so it is at least nine hours old
   at issue time for the last hour of the target day. Weather models publish within nine hours.
-- The operator's own forecast for the target day: used by the combined forecast only.
+- The operator's own forecast for the target day: used by the combined forecast only. EIA does not say
+  when the operator made it, so it is the one input we cannot place before 10:00.
 """
 
 from __future__ import annotations

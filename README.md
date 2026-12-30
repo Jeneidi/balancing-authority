@@ -1,9 +1,12 @@
 # Forecasting tomorrow's electricity demand
 
 This project forecasts the next day's electricity demand, hour by hour, for US power grids.
-It takes the grid operator's own forecast at 10:00 the day before and corrects it. On eight grids from July 1 to December 27, 2026, the average error was
-**1.74%, against 2.59% for the operators' forecasts**: a third less error. It was closer on 76% of days.
-Without seeing the operator's forecast at all, it averaged 2.44%, slightly better than the operators.
+It takes the grid operator's own day-ahead forecast and corrects it. On eight grids from July 1 to December 27, 2026, the average error was
+**1.74%, against 2.59% for the operators' forecasts as published and 1.99% after removing their usual error**.
+That second rival is one line of code, and it already gets about 70% of the gain. A single ridge regression with our inputs gets 1.82%.
+
+Without seeing the operator's forecast, the project averaged 2.44%. That beats the operators on 2 of 8 grids (PJM and MISO) and loses to them on
+the other six. It also loses to the 1.99% rival.
 
 [Explore the hourly results](https://balancing-authority.mjeneidi.com) · [Saved predictions](site/data/results.json) · [Plan written before the test](PLAN.md)
 
@@ -23,10 +26,11 @@ Average percentage error (MAPE) on the final test, with equal weight per grid. L
 
 Differences in percentage points, with 95% ranges from redrawing whole weeks:
 
-- Combined against the operators: -0.85 (-0.91 to -0.79).
+- Combined against the operators: -0.85 (-0.91 to -0.79). It is better on all eight grids and closer on 76% of days.
 - Combined against the best one-line rival: -0.25 (-0.30 to -0.20).
 - Combined against one ridge regression: -0.08 (-0.09 to -0.06). Most of the gain is available from a simple model.
-- Own against the operators: -0.15 (-0.29 to -0.02). On the three grids version 1 covered (FPL, DUK, TVA) it still loses to them, 2.80% to 2.66%.
+- Own against the operators: -0.15 (-0.29 to -0.02). The average win comes only from PJM and MISO.
+  On the three grids version 1 covered (FPL, DUK, TVA) it still loses to them, 2.80% to 2.66%.
 
 | Grid | Name | Combined | Own | Operator, usual error removed | Operator | Hours inside the 90% range |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -42,14 +46,16 @@ Differences in percentage points, with 95% ranges from redrawing whole weeks:
 | CISO | California ISO | 2.39% | 2.62% | 3.39% | 8.58% | 89.7% |
 | SOCO | Southern Company | 0.51% | 2.28% | 0.57% | 1.45% | 88.4% |
 
-SWPP, CISO and SOCO are not in the averages. For SWPP and CISO, the published number is about 10% away from demand all year, so it measures something
-else and is easy to beat. For SOCO, it follows real demand to within 0.3% after removing a fixed offset, so it was probably filled in afterwards.
+SWPP, CISO and SOCO are not in the averages. For SWPP and CISO, the published number is about 10% away from demand all year. It does not
+look like a comparable day-ahead forecast, and it is easy to beat.
+For SOCO, it follows real demand to within 0.3% after removing a fixed offset, so it was probably filled in afterwards.
 Those gaps are from the development year. All three grids were set aside then, before the test.
 
 ## How it works
 
-1. **Fix the time.** The forecast is made at 10:00 local time for all 24 hours of the next day. It may use demand up to 08:00 and weather forecasts made
-   48 hours before the hour they describe. A test changes all demand after that time and checks that no input moves.
+1. **Fix the time.** We forecast all 24 hours of the next day. Our inputs stop at 10:00 local time the day before: demand up to 08:00, and weather forecasts
+   made 48 hours before the hour they describe. A test changes all demand after that time and checks that no input moves. The combined forecast also needs
+   the operator's forecast, so it can only be made once that exists.
 2. **Collect.** Hourly demand from [EIA-930](https://www.eia.gov/electricity/gridmonitor/) and archived forecasts from three weather models
    ([Open-Meteo Previous Runs](https://open-meteo.com/en/docs/previous-runs-api)) for 55 cities.
 3. **Learn.** Six models per grid: a ridge regression for each hour of the day, a small neural network and boosted trees, each with and without the operator's
@@ -64,8 +70,9 @@ Dropping the three models that ignore the operator changed nothing clear: +0.01 
 
 ## Limits
 
-- The combined forecast needs the operator's number at 10:00. The operator has it. EIA posts it for the public only on the morning of the target day,
-  and we do not know the exact time each operator made it.
+- We do not know what time each operator made its forecast. If it was after 10:00, the combined forecast could not have been made at 10:00 either.
+  EIA posts the operators' numbers for the public only on the morning of the target day.
+- Part of the operators' usual error may be a difference in what they count as demand, not a forecasting mistake. That is why the 1.99% rival matters.
 - EIA keeps corrected records, not the first reports. Demand for January to June 2026 did not change between two downloads in October and December, but earlier
   corrections cannot be seen.
 - Hours with no operator number, or one more than 50% away from demand, are left out for every forecast. That helps the operators.

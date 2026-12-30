@@ -196,4 +196,7 @@ def test_readme_and_page_show_the_published_numbers(published):
         cells = " | ".join(f"{row[k]:.2f}%" for k in ("combined", "own", "operator_fixed", "operator"))
         assert f"| {cells} | {row['coverage']:.1f}% |" in readme, grid
         if grid in HEADLINE:
-            assert f"<td><b>{row['combined']:.2f}%</b></td><td>{row['own']:.2f}%</td><td>{row['operator']:.2f}%</td>" in page, grid
+            assert (f"<td><b>{row['combined']:.2f}%</b></td><td>{row['own']:.2f}%</td>"
+                    f"<td>{row['operator_fixed']:.2f}%</td><td>{row['operator']:.2f}%</td>") in page, grid
+    own_wins = [grid for grid in HEADLINE if published["test"]["grids"][grid]["own"] < published["test"]["grids"][grid]["operator"]]
+    assert own_wins == ["PJM", "MISO"] and "2 of 8 grids (PJM and MISO)" in readme

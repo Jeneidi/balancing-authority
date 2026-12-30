@@ -11,8 +11,8 @@ At 10:00 local time, forecast every hour of the next day for eleven US grids. Tw
 - **combined**: also reads the operator's forecast for that day.
 
 What counts as known at 10:00: demand for hours that ended by 08:00, and weather forecasts made 48 hours before the hour they
-describe. The combined forecast needs the operator's number at that time. The operator has it. The public gets it from EIA only on
-the morning of the target day, unless the operator posts it earlier on its own site.
+describe. The combined forecast needs the operator's number at that time. ~~The operator has it.~~ (Struck out
+after the test: the data does not say when each operator made its forecast.) The public gets it from EIA only on the morning of the target day, unless the operator posts it earlier on its own site.
 
 ## Data split
 - **Development: everything before July 2026.** All choices were made here, including January to June 2026, the old test.
