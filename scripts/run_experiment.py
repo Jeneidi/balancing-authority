@@ -7,6 +7,7 @@ folder after changing the models or the inputs.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -16,6 +17,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+# Worker processes read this too. The noise is a known Apple matrix-library quirk and the networks' fixed 15 passes.
+os.environ.setdefault("PYTHONWARNINGS", "ignore")
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 from data import load_table  # noqa: E402

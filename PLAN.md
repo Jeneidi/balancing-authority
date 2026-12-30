@@ -48,3 +48,8 @@ combined 1.83%, version 1 5.13%. These are optimistic: the choices were made on 
 
 ## Limits set in advance
 No model calls and no paid services. Spend cap $0. If the final test is used to change the method, that will be said here.
+
+## Outcome, added after the test
+
+Run once on December 30, 2026. The method was not changed afterwards. Both win conditions were met: combined against the operators -0.85 points
+(95% range -0.91 to -0.79), and against the operators with bias removed -0.25 (-0.30 to -0.20). Full tables are in README.md.

@@ -195,4 +195,5 @@ def test_readme_and_page_show_the_published_numbers(published):
     for grid, row in published["test"]["grids"].items():
         cells = " | ".join(f"{row[k]:.2f}%" for k in ("combined", "own", "operator_fixed", "operator"))
         assert f"| {cells} | {row['coverage']:.1f}% |" in readme, grid
-        assert f"<b>{row['combined']:.2f}%</b>" in page and f"{row['operator']:.2f}%" in page, grid
+        if grid in HEADLINE:
+            assert f"<td><b>{row['combined']:.2f}%</b></td><td>{row['own']:.2f}%</td><td>{row['operator']:.2f}%</td>" in page, grid
