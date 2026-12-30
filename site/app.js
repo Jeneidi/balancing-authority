@@ -1,8 +1,8 @@
 (() => {
-  const money = (value) => `${value.toFixed(2)}%`;
-  const formatDay = (day) => new Intl.DateTimeFormat("en", {month: "short", day: "numeric", timeZone: "UTC"}).format(new Date(`${day}T12:00:00Z`));
-  const linePath = (points, x, y) => points.map((value, index) => `${index ? "L" : "M"}${x(index)},${y(value)}`).join(" ");
+  const percent = (value) => `${value.toFixed(2)}%`;
+  const formatDay = (day) => new Intl.DateTimeFormat("en", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"}).format(new Date(`${day}T12:00:00Z`));
   const svgNode = (name, attrs = {}) => { const node = document.createElementNS("http://www.w3.org/2000/svg", name); Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value)); return node; };
+  const $ = (id) => document.querySelector(id);
 
   fetch("data/results.json")
     .then((response) => {
@@ -10,60 +10,88 @@
       return response.json();
     })
     .then((payload) => {
-      const authoritySelect = document.querySelector("#authority-select");
-      const daySelect = document.querySelector("#day-select");
-      const results = payload.authorities;
-      results.forEach((result) => authoritySelect.add(new Option(`${result.display_name} (${result.authority})`, result.authority)));
-      const average = (key) => results.reduce((sum, result) => sum + result[key], 0) / results.length;
-      document.querySelector("#headline-model").textContent = money(average("model_mape"));
-      document.querySelector("#headline-operator").textContent = money(average("operator_mape"));
-      document.querySelector("#headline-win").textContent = money(average("win_rate"));
-      document.querySelector("#headline-coverage").textContent = money(average("coverage_90"));
-      document.querySelector("#headline-note").textContent = `Averages across the ${results.length} grid operators. The shaded area shows our low and high estimates. We aimed to include actual use 90% of the time.`;
+      const gridSelect = $("#authority-select"), daySelect = $("#day-select"), kindSelect = $("#kind-select");
+      Object.keys(payload.series).forEach((grid) => gridSelect.add(new Option(`${payload.names[grid]} (${grid})`, grid)));
 
-      const selected = () => results.find((result) => result.authority === authoritySelect.value);
-      const setDays = () => {
-        const result = selected();
-        daySelect.replaceChildren(...result.daily.map((row) => new Option(`${formatDay(row.day)}${row.event ? ` · ${row.event}` : ""}`, row.day)));
-        draw(result, daySelect.value);
+      // Hours of one local day, with the position of the day in the saved columns.
+      const hoursOf = (series, day) => {
+        let first = 0;
+        for (const [name, count] of Object.entries(series.hours_in_day)) {
+          if (name === day) return Array.from({length: count}, (_, i) => first + i);
+          first += count;
+        }
+        return [];
       };
-      const draw = (result, day) => {
-        const rows = result.series.filter((row) => row.day === day);
-        const svg = document.querySelector("#forecast-chart");
+      const averageMiss = (series, key, rows) => {
+        const both = rows.filter((i) => series[key][i] !== null && series.actual[i]);
+        return both.length ? both.reduce((sum, i) => sum + Math.abs(series[key][i] / series.actual[i] - 1), 0) / both.length * 100 : null;
+      };
+
+      const draw = () => {
+        const grid = gridSelect.value, day = daySelect.value, kind = kindSelect.value;
+        const series = payload.series[grid], score = payload.test.grids[grid], rows = hoursOf(series, day);
+        const svg = $("#forecast-chart");
         svg.replaceChildren();
         const W = svg.clientWidth || 960, H = svg.clientHeight || 480;
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-        const pad = {left: 84, right: 24, top: 14, bottom: 40};
-        const width = W - pad.left - pad.right;
-        const height = H - pad.top - pad.bottom;
-        const values = rows.flatMap((row) => [row.demand, row.operator_forecast, row.prediction, row.lower, row.upper]);
-        const min = Math.min(...values) * .98;
-        const max = Math.max(...values) * 1.02;
-        const x = (hour) => pad.left + (hour / 23) * width;
+        const pad = {left: 92, right: 24, top: 14, bottom: 40};
+        const width = W - pad.left - pad.right, height = H - pad.top - pad.bottom;
+        const keys = ["actual", "operator", kind, `${kind}_low`, `${kind}_high`];
+        const values = rows.flatMap((i) => keys.map((key) => series[key][i])).filter((value) => value !== null);
+        const min = Math.min(...values) * .98, max = Math.max(...values) * 1.02;
+        const x = (hour) => pad.left + (hour / (rows.length - 1)) * width;
         const y = (value) => pad.top + (1 - (value - min) / (max - min || 1)) * height;
-        [0, .25, .5, .75, 1].forEach((ratio) => { const line = svgNode("line", {x1: pad.left, x2: pad.left + width, y1: pad.top + ratio * height, y2: pad.top + ratio * height, class: "grid"}); svg.append(line); const label = svgNode("text", {x: 0, y: pad.top + ratio * height + 5}); label.textContent = `${Math.round(max - ratio * (max - min)).toLocaleString("en")} MW`; svg.append(label); });
-        const hour = (row) => new Date(row.timestamp).getUTCHours();
-        const segments = [];
-        rows.forEach((row, i) => {
-          if (!i || hour(row) !== hour(rows[i - 1]) + 1) segments.push([]);
-          segments.at(-1).push(row);
+        [0, .25, .5, .75, 1].forEach((ratio) => {
+          svg.append(svgNode("line", {x1: pad.left, x2: pad.left + width, y1: pad.top + ratio * height, y2: pad.top + ratio * height, class: "grid"}));
+          const label = svgNode("text", {x: 0, y: pad.top + ratio * height + 5});
+          label.textContent = `${Math.round(max - ratio * (max - min)).toLocaleString("en")} MW`;
+          svg.append(label);
         });
-        segments.forEach((segment) => {
-          const position = (i) => x(hour(segment[i]));
-          const drawLine = (key, className) => svg.append(svgNode("path", {d: linePath(segment.map((row) => row[key]), position, y), fill: "none", class: className}));
-          const edge = (key) => segment.map((row, i) => `${position(i)},${y(row[key])}`);
-          svg.append(svgNode("polygon", {points: [...edge("upper"), ...edge("lower").reverse()].join(" "), class: "range"}));
-          drawLine("operator_forecast", "operator"); drawLine("demand", "actual"); drawLine("prediction", "model");
+        // A missing number leaves a gap instead of a made-up line.
+        const pieces = (key) => rows.reduce((parts, i, hour) => {
+          if (series[key][i] === null) parts.push([]); else parts.at(-1).push([x(hour), y(series[key][i])]);
+          return parts;
+        }, [[]]).filter((part) => part.length);
+        const low = pieces(`${kind}_low`), high = pieces(`${kind}_high`);
+        high.forEach((part, n) => svg.append(svgNode("polygon", {points: [...part, ...[...low[n]].reverse()].join(" "), class: "range"})));
+        const line = (key, name) => pieces(key).forEach((part) => svg.append(svgNode("path", {d: part.map((point, n) => `${n ? "L" : "M"}${point}`).join(" "), fill: "none", class: name})));
+        line("operator", "operator"); line("actual", "actual"); line(kind, "model");
+        [0, 6, 12, 18, 23].forEach((hour) => {
+          const label = svgNode("text", {x: x(hour) - 18, y: H - 8});
+          label.textContent = `${String(hour).padStart(2, "0")}:00`;
+          svg.append(label);
         });
-        [0, 6, 12, 18, 23].forEach((hour) => { const label = svgNode("text", {x: x(hour) - 18, y: H - 8}); label.textContent = `${String(hour).padStart(2, "0")}:00`; svg.append(label); });
-        const daily = result.daily.find((row) => row.day === day);
-        document.querySelector("#chart-status").textContent = `${result.authority} on ${formatDay(day)} (${rows.length} hours compared, UTC). Our forecast was off by ${money(daily.model_mape)}, the operator's by ${money(daily.operator_mape)}${daily.event ? ` (${daily.event})` : ""}.`;
-        document.querySelector("#metric-authority").textContent = result.authority;
-        const metrics = [["Our average error", money(result.model_mape)], ["Operator's own forecast error", money(result.operator_mape)], ["Error from using last week’s reading (168 hours earlier)", money(result.last_week_mape)], ["Estimated range for our average daily error (95% confidence)", `${money(result.model_ci_low)} to ${money(result.model_ci_high)}`], ["Days we beat the operator", money(result.win_rate)], ["Hours when actual use fell inside our forecast range (90% goal)", money(result.coverage_90)]];
-        document.querySelector("#metric-body").replaceChildren(...metrics.map(([label, value]) => { const row = document.createElement("tr"); row.innerHTML = `<td>${label}</td><td>${value}</td>`; return row; }));
+        const ours = averageMiss(series, kind, rows), theirs = averageMiss(series, "operator", rows);
+        $("#chart-status").textContent = `${formatDay(day)}, ${payload.names[grid]}. Our forecast was off by ${percent(ours)}. ` +
+          (theirs === null ? "The operator published no forecast." : `The operator's was off by ${percent(theirs)}.`);
+        $("#grid-note").textContent = payload.left_out_of_headline[grid] ? `Not in the headline. ${payload.left_out_of_headline[grid]}` : "";
+        $("#metric-authority").textContent = grid;
+        const metrics = [
+          ["Our error, using the operator's forecast", percent(score.combined)],
+          ["Our error, without it", percent(score.own)],
+          ["Operator's published forecast", percent(score.operator)],
+          ["Operator's forecast with its usual error removed", percent(score.operator_fixed)],
+          ["The first version of this project", percent(score.version_1)],
+          ["Copying last week", percent(score.last_week)],
+          ["Days we were closer than the operator", `${score.days_won.toFixed(0)}%`],
+          ["Hours inside our low and high estimates (goal 90%)", `${score.coverage.toFixed(1)}%`],
+        ];
+        $("#metric-body").replaceChildren(...metrics.map((cells) => {
+          const row = document.createElement("tr");
+          cells.forEach((text) => { const cell = document.createElement("td"); cell.textContent = text; row.append(cell); });
+          return row;
+        }));
       };
-      authoritySelect.addEventListener("change", setDays); daySelect.addEventListener("change", () => draw(selected(), daySelect.value)); setDays();
-      window.addEventListener("resize", () => draw(selected(), daySelect.value));
+      const setDays = () => {
+        const chosen = daySelect.value, days = Object.keys(payload.series[gridSelect.value].hours_in_day);
+        daySelect.replaceChildren(...days.map((day) => new Option(formatDay(day), day)));
+        if (days.includes(chosen)) daySelect.value = chosen;
+        draw();
+      };
+      gridSelect.addEventListener("change", setDays);
+      [daySelect, kindSelect].forEach((select) => select.addEventListener("change", draw));
+      window.addEventListener("resize", draw);
+      setDays();
     })
-    .catch((error) => { document.querySelector("#headline-note").textContent = `The saved results could not load: ${error.message}`; });
+    .catch((error) => { $("#chart-status").textContent = `The saved results could not load: ${error.message}`; });
 })();
